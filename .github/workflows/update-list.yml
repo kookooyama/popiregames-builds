@@ -1,0 +1,39 @@
+# Runs whenever a release is published, changed or deleted, and brings catalog.json up to date.
+# The launcher reads that file to know which games there are.
+name: Update the game list
+
+on:
+  release:
+    types: [published, edited, unpublished, deleted]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: game-list
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Check the releases
+        run: python3 .github/update_list.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      # Also after a problem, because one broken release shouldn't hold up the other games.
+      - name: Save the list
+        if: always()
+        run: |
+          git add catalog.json
+          git diff --cached --quiet && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Update the game list'
+          git push
