@@ -1,5 +1,11 @@
 {
   "schema": 1,
+  "launcher": {
+    "build": 5,
+    "url": "https://github.com/kookooyama/popiregames-builds/releases/download/launcher/PopireGames.exe",
+    "size": 50185685,
+    "sha256": "2180c7dafdf1598e001fc9f4ff6c0c5b174e4739003776204cc876ed77de4b24"
+  },
   "games": [
     {
       "id": "royalecraft",
