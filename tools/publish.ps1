@@ -14,12 +14,15 @@
 #>
 [CmdletBinding()]
 param(
-    [string] $Folder = (Join-Path $PSScriptRoot '../Builds'),
+    # The Builds folder next to publish.cmd, unless you say otherwise.
+    [string] $Folder,
     [string] $Repo = 'kookooyama/popiregames-builds'
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+# Not a default value above, because Windows PowerShell doesn't know $PSScriptRoot there yet.
+if (-not $Folder) { $Folder = Join-Path $PSScriptRoot '../Builds' }
 
 # Runs gh and returns its output. gh reports failure through its exit code, which PowerShell doesn't check by itself.
 function Invoke-Gh([string[]] $Arguments, [switch] $AllowNotFound) {
