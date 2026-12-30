@@ -1,26 +1,25 @@
-"""Stands in for the `gh` calls publish.ps1 makes, keeping the releases in the folder $FAKE_GH.
+"""Stands in for the `gh` calls publish.ps1 makes, keeping each repository's releases in a folder in $FAKE_GH.
 
-The private repository's are in $FAKE_GH/private, which is missing until a test makes it. A file called public in it
-makes that repository public. The launcher's newest build is the number in $FAKE_GH/build.txt.
+A repository exists if its folder does, and a private one is public by mistake if there is a file called public in it.
+The launcher's newest build is the number in $FAKE_GH/build.txt.
 
-`fake_gh.py list` prints what the launcher's list would say about them, and `fake_gh.py list popiregames-private` about
-the private ones.
+`fake_gh.py list popiregames-friends` prints what the launcher's list would say about that repository.
 """
 
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import zipfile
 from pathlib import Path
 
-root = Path(os.environ["FAKE_GH"])
-private = "popiregames-private" in " ".join(sys.argv)
-if private:
-    root /= "private"
-    if not root.exists():
-        sys.exit("gh: Not Found (HTTP 404)")
+home = Path(os.environ["FAKE_GH"])
+name = re.search(r"popiregames-\w+|$", " ".join(sys.argv[1:]))[0]
+root = home / name
+if not root.exists():
+    sys.exit("gh: Not Found (HTTP 404)")
 releases = [json.loads(file.read_text("utf-8")) for file in sorted(root.glob("*.json"))]
 args = sys.argv[1:]
 
@@ -32,11 +31,11 @@ if args[0] == "list":
     print(json.dumps({"games": games, "problems": problems, "launcher": find_launcher(releases)}))
 elif args[0] == "api" and "/actions/" in " ".join(args):
     assert "branch=trunk" in args and "status=success" in args
-    build = root / "build.txt"
+    build = home / "build.txt"
     runs = [{"id": 1000 + int(build.read_text()), "run_number": int(build.read_text())}] if build.exists() else []
     print(json.dumps({"workflow_runs": runs}))
 elif args[0] == "api" and args[1].count("/") == 2:
-    print(json.dumps({"default_branch": "trunk", "private": private and not (root / "public").exists()}))
+    print(json.dumps({"default_branch": "trunk", "private": name != "popiregames-builds" and not (root / "public").exists()}))
 elif args[0] == "api":
     found = [release for release in releases if args[1].endswith(f"/releases/tags/{release['tag_name']}")]
     if not found:

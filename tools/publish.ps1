@@ -11,8 +11,9 @@
         Builds\Space Racer\0.0.2.txt      optional: what's new in that version
         Builds\Space Racer\cover.png      optional, or cover.jpg; ideally 1600x900
 
-    Everyone can see and download the games in Builds. Those in the folder Builds-Private next to it work the same
-    way, but go to a private repository, and only launchers with its key show them.
+    No game is public. Those in Builds go to the private repository for friends. Those in the folder Builds-Private
+    next to it work the same way, but go to another private repository. Each has its own key, and a launcher shows the
+    games that it has the key for. Only the launcher itself is public.
 
     Copies of template.cmd publish a single game, by setting GAME to its name and VERSIONS to the folder that
     holds its versions.
@@ -24,6 +25,7 @@ param(
     # The Builds folder next to publish.cmd, unless you say otherwise.
     [string] $Folder,
     [string] $Repo = 'kookooyama/popiregames-builds',
+    [string] $FriendsRepo = 'kookooyama/popiregames-friends',
     [string] $PrivateRepo = 'kookooyama/popiregames-private',
     [string] $LauncherRepo = 'kookooyama/popiregameslauncher'
 )
@@ -77,7 +79,7 @@ function Assert-HasGame([IO.DirectoryInfo] $Build, [string] $Id) {
 }
 
 function Publish-Newest([string] $Name, [string] $Versions, [string] $Repo) {
-    $audience = if ($Repo -eq $PrivateRepo) { 'privately' } else { 'for everyone' }
+    $audience = if ($Repo -eq $FriendsRepo) { 'for friends' } else { 'privately' }
     if (-not (Test-Path -LiteralPath $Versions -PathType Container)) {
         throw "there is no folder $Versions. Make it, and put the exported game in a folder in it, such as 0.0.1"
     }
@@ -126,11 +128,11 @@ function Publish-Newest([string] $Name, [string] $Versions, [string] $Repo) {
     finally { Remove-Item -LiteralPath $work -Recurse -Force }
 }
 
-# A wrong setting on GitHub must not make these games public.
-function Assert-Private {
-    $found = Invoke-Gh @('api', "repos/$PrivateRepo") -AllowNotFound
-    if (-not $found) { throw "the private repository $PrivateRepo does not exist yet" }
-    if (-not ($found | ConvertFrom-Json).private) { throw "$PrivateRepo is public, so everyone could download it. Make it private first" }
+# A wrong setting on GitHub must not make games public.
+function Assert-Private([string] $Repo) {
+    $found = Invoke-Gh @('api', "repos/$Repo") -AllowNotFound
+    if (-not $found) { throw "the private repository $Repo does not exist yet" }
+    if (-not ($found | ConvertFrom-Json).private) { throw "$Repo is public, so everyone could download it. Make it private first" }
 }
 
 # Copies the newest PopireGames.exe that the launcher's repository built to one release here. The release is
@@ -181,10 +183,10 @@ function Get-Games([string] $Path, [string] $Repo) {
 }
 
 if ($env:GAME) {
-    $games = @([pscustomobject] @{ Name = $env:GAME; FullName = $env:VERSIONS; Repo = $Repo })
+    $games = @([pscustomobject] @{ Name = $env:GAME; FullName = $env:VERSIONS; Repo = $FriendsRepo })
 } else {
     $Folder = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Folder).TrimEnd('\', '/')
-    $games = @(Get-Games $Folder $Repo) + @(Get-Games "$Folder-Private" $PrivateRepo)
+    $games = @(Get-Games $Folder $FriendsRepo) + @(Get-Games "$Folder-Private" $PrivateRepo)
 }
 if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
     Write-Host "GitHub's tool is missing. Install it from https://cli.github.com, then run: gh auth login" -ForegroundColor Red
@@ -201,7 +203,7 @@ if (-not $env:GAME) {
 }
 foreach ($game in $games) {
     try {
-        if ($game.Repo -eq $PrivateRepo) { Assert-Private }
+        Assert-Private $game.Repo
         Publish-Newest $game.Name $game.FullName $game.Repo
     }
     catch {

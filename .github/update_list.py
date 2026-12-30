@@ -1,6 +1,6 @@
 """Writes catalog.json, the Popire Games launcher's list of games, from a repository's releases.
 
-This repository runs it for the public games, and the private repository runs it for the others.
+The private repositories run it for their games. This one, which is public, only has a release with the launcher.
 
 A release is one version of one game: it is called "Hill Runner 0.0.1" and has the zipped game attached.
 The highest version of each game goes in the list. A picture attached to a release becomes the game's cover.

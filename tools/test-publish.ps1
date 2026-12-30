@@ -18,12 +18,19 @@ function Add-Build([string] $Path, [string[]] $Files) {
 function Publish([int] $ExpectedExitCode) {
     & (Join-Path $PSScriptRoot 'publish.ps1') -Folder $builds
     Assert-Equal $ExpectedExitCode $LASTEXITCODE 'exit code'
-    $list = & $python $fake list | ConvertFrom-Json
+    Assert-Equal 0 (Get-List 'builds').games.Count 'public games'
+    return ,@((Get-List 'friends').games)
+}
+function Get-List([string] $Repo) {
+    $list = & $python $fake list "popiregames-$Repo" | ConvertFrom-Json
     Assert-Equal 0 @($list.problems).Count 'problems in the list'
-    return ,@($list.games)
+    return $list
 }
 
-New-Item -ItemType Directory $bin, $env:FAKE_GH | Out-Null
+$public = Join-Path $env:FAKE_GH 'popiregames-builds'
+$friends = Join-Path $env:FAKE_GH 'popiregames-friends'
+$secret = Join-Path $env:FAKE_GH 'popiregames-private'
+New-Item -ItemType Directory $bin, $public, $friends | Out-Null
 $oldPath = $env:PATH
 try {
     if ($python -eq 'python') { Set-Content (Join-Path $bin 'gh.cmd') "@python `"$fake`" %*" }
@@ -36,17 +43,17 @@ try {
     $cafe = 'Caf' + [char] 0xE9 + ' Runner 2'
 
     # The launcher: not built yet, then a first build, nothing new, and a newer build at the same address.
-    $launcher = Join-Path $env:FAKE_GH 'launcher/PopireGames.exe'
+    $launcher = Join-Path $public 'launcher/PopireGames.exe'
     Assert-Equal 0 (Publish 1).Count 'games before there are any'
     foreach ($build in 8, 8, 12) {
         Set-Content (Join-Path $env:FAKE_GH 'build.txt') $build
         Assert-Equal 0 (Publish 0).Count 'the launcher is not a game'
         Assert-Equal "launcher from run $(1000 + $build)" (Get-Content $launcher) 'launcher'
-        $offered = (& $python $fake list | ConvertFrom-Json).launcher
+        $offered = (Get-List 'builds').launcher
         Assert-Equal $build $offered.build 'the build that older launchers update to'
         Assert-Equal (Get-FileHash $launcher).Hash $offered.sha256.ToUpperInvariant() 'checksum of the launcher'
     }
-    $release = Get-Content (Join-Path $env:FAKE_GH '00.json') | ConvertFrom-Json
+    $release = Get-Content (Join-Path $public '00.json') | ConvertFrom-Json
     Assert-Equal 1 @($release.assets).Count 'launcher files'
     Assert-Equal $true $release.latest 'the launcher is the latest release'
 
@@ -58,7 +65,7 @@ try {
     Set-Content (Join-Path $builds "$cafe/0.0.10.txt") 'Ten "levels"'
     Set-Content (Join-Path $builds "$cafe/cover.png") 'picture'
     $games = Publish 0
-    Assert-Equal $false (Get-Content (Join-Path $env:FAKE_GH '01.json') | ConvertFrom-Json).latest 'a game is the latest release'
+    Assert-Equal $false (Get-Content (Join-Path $friends '00.json') | ConvertFrom-Json).latest 'a game is the latest release'
     Assert-Equal "$cafe 0.0.10|Space Racer 0.0.1" (($games | ForEach-Object { "$($_.name) $($_.version)" }) -join '|') 'games'
     Assert-Equal 'game.exe|SpaceRacer.exe' ($games.exe -join '|') 'programs'
     Assert-Equal 'Ten "levels"' $games[0].notes 'notes'
@@ -76,19 +83,25 @@ try {
     Assert-Equal 2 $games.Count 'games after the mistakes'
     Assert-Equal '0.1.0 nested/Space Racer.exe' "$($games[1].version) $($games[1].exe)" 'updated game'
 
-    # Private games go to their own repository, and only while that is private.
-    $secret = Join-Path $env:FAKE_GH 'private'
+    # The other private repository: missing, public by mistake, and right.
     Add-Build '../My Builds-Private/Secret Boat/0.0.1' 'boat.exe'
     Remove-Item -Recurse (Join-Path $builds 'Broken'), (Join-Path $builds 'Empty'), (Join-Path $builds 'Tools')
-    Assert-Equal 2 (Publish 1).Count 'public games without a private repository'
+    Assert-Equal 2 (Publish 1).Count 'games for friends without the other repository'
     New-Item -ItemType File -Force (Join-Path $secret 'public') | Out-Null
     Publish 1 | Out-Null
     Assert-Equal 1 @(Get-ChildItem $secret).Count 'files in a private repository that is public'
     Remove-Item (Join-Path $secret 'public')
-    Assert-Equal 2 (Publish 0).Count 'public games next to a private one'
-    $hidden = & $python $fake list popiregames-private | ConvertFrom-Json
-    Assert-Equal 'Secret Boat 0.0.1' (($hidden.games | ForEach-Object { "$($_.name) $($_.version)" }) -join '|') 'private games'
-    Assert-Equal 0 @(Get-ChildItem $env:FAKE_GH -Filter '*.json' | Select-String 'Secret').Count 'traces of the private game in public'
+    Assert-Equal 2 (Publish 0).Count 'games for friends next to a private one'
+    Assert-Equal 'Secret Boat 0.0.1' (((Get-List 'private').games | ForEach-Object { "$($_.name) $($_.version)" }) -join '|') 'private games'
+    Assert-Equal 0 @(Get-ChildItem $public, $friends -Filter '*.json' | Select-String 'Secret').Count 'traces of the private game elsewhere'
+    Assert-Equal 1 @(Get-ChildItem $public -Filter '*.json').Count 'public releases'
+
+    # The friends' repository must be private too.
+    New-Item -ItemType File (Join-Path $friends 'public') | Out-Null
+    Add-Build 'Space Racer/0.2.0' 'game.exe'
+    Assert-Equal '0.1.0' (Publish 1)[1].version 'version in a repository for friends that is public'
+    Remove-Item (Join-Path $friends 'public')
+    Assert-Equal '0.2.0' (Publish 0)[1].version 'version after making it private again'
 
     # One game, wherever its versions are.
     $env:GAME = 'Boat'
@@ -108,12 +121,12 @@ try {
         New-Item -ItemType File -Force (Join-Path $root "Builds/$cafe B/0.0.1/game.exe"), (Join-Path $root 'Builds/Other/0.0.1/game.exe') | Out-Null
         '' | & (Join-Path $root "$cafe B.cmd")
         Assert-Equal 0 $LASTEXITCODE 'exit code of the copied template'
-        $names = @((& $python $fake list | ConvertFrom-Json).games.name)
+        $names = @((Get-List 'friends').games.name)
         Assert-Equal $true ($names -ccontains "$cafe B") 'the game was published under the name of the file'
         Assert-Equal $false ($names -ccontains 'Other') 'other games were published too'
         '' | & (Join-Path $root 'publish.cmd')
         Assert-Equal 0 $LASTEXITCODE 'exit code of publish.cmd'
-        Assert-Equal $true (@((& $python $fake list | ConvertFrom-Json).games.name) -ccontains 'Other') 'publish.cmd published the rest'
+        Assert-Equal $true (@((Get-List 'friends').games.name) -ccontains 'Other') 'publish.cmd published the rest'
     }
 
     Write-Host "Publishing works in PowerShell $($PSVersionTable.PSVersion)"

@@ -1,6 +1,6 @@
 # Runs whenever a release is published, changed or deleted, and brings catalog.json up to date.
 # The launcher reads that file to know which games there are.
-# The private repository uses this same workflow for its own releases and its own catalog.json.
+# The private repositories with the games use this same workflow for their own releases and their own catalog.json.
 name: Update the game list
 
 on:

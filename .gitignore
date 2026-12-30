@@ -1,3 +1,3 @@
 __pycache__/
-# The games themselves. They go in releases, and this repository is public.
+# The games themselves, which must not end up in this public repository.
 /Builds*/
