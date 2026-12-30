@@ -17,8 +17,11 @@ from pathlib import Path, PurePosixPath
 
 LIST = Path("catalog.json")
 
-# The release that holds the launcher itself, which isn't a game. tools/publish.ps1 keeps it up to date.
+# The release that holds the launcher itself, which isn't a game. tools/publish.ps1 keeps it up to date, and writes
+# which build it is in the text.
 LAUNCHER_TAG = "launcher"
+LAUNCHER_FILE = "PopireGames.exe"
+BUILD = re.compile(r"^Build ([0-9]{1,9})\s*$", re.MULTILINE)
 
 # "Hill Runner 0.0.1" or "Hill Runner - v0.0.1".
 TITLE = re.compile(r"(?P<name>.*?\w.*?)[\s_:-]+v?(?P<version>[0-9]{1,9}(\.[0-9]{1,9}){1,3})", re.IGNORECASE)
@@ -144,6 +147,23 @@ def build_list(releases, old_games, download):
     return sorted(games, key=lambda game: game["name"].casefold()), problems
 
 
+def find_launcher(releases):
+    """Returns the newest launcher, which older ones update themselves to, or None if there isn't one."""
+    release = next((release for release in releases if release["tag_name"] == LAUNCHER_TAG and not release["draft"]), None)
+    if not release:
+        return None
+    build = BUILD.search(release["body"] or "")
+    asset = next((asset for asset in release["assets"] if asset["name"] == LAUNCHER_FILE), None)
+    if not build or not asset or not (asset.get("digest") or "").startswith("sha256:"):
+        raise Problem("run publish.cmd again, because it isn't complete")
+    return {
+        "build": int(build[1]),
+        "url": asset["browser_download_url"],
+        "size": asset["size"],
+        "sha256": asset["digest"].removeprefix("sha256:"),
+    }
+
+
 def request(url, token=None):
     headers = {"User-Agent": "popiregames-builds"}
     if token:
@@ -171,9 +191,18 @@ def download(url, path):
 
 def main():
     old_games = json.loads(LIST.read_text("utf-8"))["games"]
-    games, problems = build_list(fetch_releases(), old_games, download)
-    LIST.write_text(json.dumps({"schema": 1, "games": games}, indent=2, ensure_ascii=False) + "\n", "utf-8")
+    releases = fetch_releases()
+    games, problems = build_list(releases, old_games, download)
+    launcher = None
+    try:
+        launcher = find_launcher(releases)
+    except Problem as problem:
+        problems.append(f"The launcher: {problem}")
+    content = {"schema": 1, "launcher": launcher, "games": games}
+    LIST.write_text(json.dumps(content, indent=2, ensure_ascii=False) + "\n", "utf-8")
 
+    if launcher:
+        print(f"Launcher: build {launcher['build']}")
     for game in games:
         print(f"In the launcher: {game['name']} {game['version']}")
     for problem in problems:

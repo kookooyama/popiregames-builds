@@ -5,6 +5,7 @@ The launcher's newest build is the number in $FAKE_GH/build.txt.
 `fake_gh.py list` prints what the launcher's list would say about them.
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -18,10 +19,10 @@ args = sys.argv[1:]
 
 if args[0] == "list":
     sys.path.insert(0, str(Path(__file__).parent.parent / ".github"))
-    from update_list import build_list
+    from update_list import build_list, find_launcher
 
     games, problems = build_list(releases, [], shutil.copy)
-    print(json.dumps({"games": games, "problems": problems}))
+    print(json.dumps({"games": games, "problems": problems, "launcher": find_launcher(releases)}))
 elif args[0] == "api" and "/actions/" in " ".join(args):
     assert "branch=trunk" in args and "status=success" in args
     build = root / "build.txt"
@@ -54,6 +55,7 @@ elif args[0] == "release":
         kept = str(shutil.copy(file, folder))
         release["assets"] = [asset for asset in release["assets"] if asset["id"] != kept]
         release["assets"].append({"id": kept, "name": Path(file).name, "size": Path(file).stat().st_size,
+                                  "digest": "sha256:" + hashlib.sha256(Path(file).read_bytes()).hexdigest(),
                                   "browser_download_url": kept})
     if "--title" in options:
         release |= {"name": options["--title"], "latest": "--latest" in options,

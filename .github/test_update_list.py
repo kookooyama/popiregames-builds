@@ -4,7 +4,7 @@ import io
 import unittest
 import zipfile
 
-from update_list import build_list
+from update_list import Problem, build_list, find_launcher
 
 
 class Releases:
@@ -88,6 +88,20 @@ class UpdateListTest(unittest.TestCase):
         self.releases.add("Popire Games launcher", tag="launcher", zips=0)
         self.releases.add("Launcher 0.0.1", "a.exe", tag="launcher-0.0.1")
         self.assertEqual("0.0.1", self.only()["version"])
+
+    def test_finds_the_launcher(self):
+        text = "Installs 2 games.\r\n\r\nBuild 12\r\n"
+        self.assertIsNone(find_launcher([]))
+        self.releases.add("Popire Games launcher", tag="launcher", zips=0, pictures=["PopireGames.exe"], notes=text)
+        release = self.releases.all[0]
+        with self.assertRaises(Problem):
+            find_launcher(self.releases.all)
+        release["assets"][0]["digest"] = "sha256:" + "a" * 64
+        self.assertEqual({"build": 12, "url": "https://example.test/1/PopireGames.exe", "sha256": "a" * 64,
+                          "size": release["assets"][0]["size"]}, find_launcher(self.releases.all))
+        for change in ({"body": "Rebuild 12"}, {"body": None}, {"assets": []}):
+            with self.subTest(change=change), self.assertRaises(Problem):
+                find_launcher([release | change])
 
     def test_a_broken_release_falls_back_to_the_version_before(self):
         self.releases.add("Boat 0.1", "a.exe")

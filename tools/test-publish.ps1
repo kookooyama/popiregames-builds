@@ -42,6 +42,9 @@ try {
         Set-Content (Join-Path $env:FAKE_GH 'build.txt') $build
         Assert-Equal 0 (Publish 0).Count 'the launcher is not a game'
         Assert-Equal "launcher from run $(1000 + $build)" (Get-Content $launcher) 'launcher'
+        $offered = (& $python $fake list | ConvertFrom-Json).launcher
+        Assert-Equal $build $offered.build 'the build that older launchers update to'
+        Assert-Equal (Get-FileHash $launcher).Hash $offered.sha256.ToUpperInvariant() 'checksum of the launcher'
     }
     $release = Get-Content (Join-Path $env:FAKE_GH '00.json') | ConvertFrom-Json
     Assert-Equal 1 @($release.assets).Count 'launcher files'
