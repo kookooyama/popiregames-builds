@@ -6,19 +6,5 @@
     "size": 50185685,
     "sha256": "2180c7dafdf1598e001fc9f4ff6c0c5b174e4739003776204cc876ed77de4b24"
   },
-  "games": [
-    {
-      "id": "royalecraft",
-      "name": "RoyaleCraft",
-      "version": "0.0.1",
-      "released": "2026-12-30T00:26:16Z",
-      "notes": "",
-      "cover": null,
-      "url": "https://github.com/kookooyama/popiregames-builds/releases/download/royalecraft-0.0.1/royalecraft-0.0.1.zip",
-      "size": 277187129,
-      "sha256": "7e50174381247b9c2e5df7949bb52f8fae593ae624c7fc1fbaef32956c5cbd3d",
-      "exe": "royalecraft.exe",
-      "asset": 968381120
-    }
-  ]
+  "games": []
 }
