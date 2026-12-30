@@ -1,6 +1,10 @@
 # Popire Games builds
 
-Test builds for the Popire Games launcher.
+Test builds of our games.
+
+**[Download the launcher](https://github.com/kookooyama/popiregames-builds/releases/download/launcher/PopireGames.exe)**
+and double-click it to install and play them. Windows may warn about an unknown publisher: choose **More info**,
+then **Run anyway**.
 
 ## Publish from your PC
 
@@ -27,7 +31,8 @@ popiregames-builds
 ```
 
 It goes through all the games, publishes the newest version of each one that isn't online yet, and leaves the rest
-alone. The launcher shows it a few minutes later.
+alone. The launcher shows it a few minutes later. If there is a newer build of the launcher itself, that goes to the
+download link above.
 
 - The folder's name is the name in the launcher. Renaming it makes a new game.
 - Version numbers need at least one dot. `0.0.10` is newer than `0.0.9`.

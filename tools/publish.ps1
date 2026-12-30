@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-    Publishes the newest version of every game in the Builds folder that doesn't have a release yet.
+    Publishes the newest version of every game in the Builds folder that doesn't have a release yet, and the
+    newest build of the launcher.
 
 .DESCRIPTION
     The folder names say what everything is:
@@ -19,7 +20,8 @@
 param(
     # The Builds folder next to publish.cmd, unless you say otherwise.
     [string] $Folder,
-    [string] $Repo = 'kookooyama/popiregames-builds'
+    [string] $Repo = 'kookooyama/popiregames-builds',
+    [string] $LauncherRepo = 'kookooyama/popiregameslauncher'
 )
 
 Set-StrictMode -Version Latest
@@ -110,9 +112,50 @@ function Publish-Newest([string] $Name, [string] $Versions) {
 
         Write-Host ("${Name}: uploading {0:N1} MB" -f ($size / 1MB))
         $arguments = @('release', 'create', $tag) + $files +
-            @('--repo', $Repo, '--title', "$Name $version", '--notes-file', $notes)
+            @('--repo', $Repo, '--title', "$Name $version", '--notes-file', $notes, '--latest=false')
         Invoke-Gh $arguments | Out-Null
         Write-Host "${Name}: published $version" -ForegroundColor Green
+    }
+    finally { Remove-Item -LiteralPath $work -Recurse -Force }
+}
+
+# Copies the newest PopireGames.exe that the launcher's repository built to one release here. The release is
+# always the same one, so its download link never changes, and it is the one GitHub shows as "Latest".
+function Publish-Launcher {
+    $branch = (Invoke-Gh @('api', "repos/$LauncherRepo") | ConvertFrom-Json).default_branch
+    $builds = @((Invoke-Gh @('api', '--method', 'GET', "repos/$LauncherRepo/actions/workflows/build.yml/runs",
+        '-f', "branch=$branch", '-f', 'status=success', '-f', 'per_page=1') | ConvertFrom-Json).workflow_runs)
+    if ($builds.Count -eq 0) { throw 'it has not been built yet' }
+    $build = "Build $($builds[0].run_number)"
+
+    $release = Invoke-Gh @('api', "repos/$Repo/releases/tags/launcher") -AllowNotFound
+    if ($release -and ($release | ConvertFrom-Json).body -match "\b$build\b") {
+        Write-Host "Launcher: $build is already published"
+        return
+    }
+
+    $work = Join-Path ([IO.Path]::GetTempPath()) ('popire-launcher-' + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory $work | Out-Null
+    try {
+        Write-Host "Launcher: publishing $build"
+        Invoke-Gh @('run', 'download', "$($builds[0].id)", '--repo', $LauncherRepo, '--name', 'PopireGames', '--dir', $work) | Out-Null
+        $exe = Join-Path $work 'PopireGames.exe'
+        $notes = Join-Path $work 'notes.txt'
+        Set-Content -LiteralPath $notes -Encoding ASCII -Value @(
+            'Installs the games from this page and keeps them up to date. Download **PopireGames.exe** and double-click it.'
+            ''
+            'Windows may warn about an unknown publisher. Choose **More info**, then **Run anyway**.'
+            ''
+            $build)
+        $details = @('--repo', $Repo, '--title', 'Popire Games launcher', '--notes-file', $notes, '--latest')
+        if ($release) {
+            # The notes go last: they say which build this is, so a failed upload is tried again next time.
+            Invoke-Gh @('release', 'upload', 'launcher', $exe, '--repo', $Repo, '--clobber') | Out-Null
+            Invoke-Gh (@('release', 'edit', 'launcher') + $details) | Out-Null
+        } else {
+            Invoke-Gh (@('release', 'create', 'launcher', $exe) + $details) | Out-Null
+        }
+        Write-Host "Launcher: published $build" -ForegroundColor Green
     }
     finally { Remove-Item -LiteralPath $work -Recurse -Force }
 }
@@ -124,23 +167,29 @@ if ($env:GAME) {
     $Folder = (Resolve-Path -LiteralPath $Folder).ProviderPath
     $games = @(Get-ChildItem -LiteralPath $Folder -Directory)
 }
-if ($games.Count -eq 0) {
-    Write-Host "There are no games in $Folder yet."
-    Write-Host 'Make a folder with the name of your game, and in it a folder for each version, such as 0.0.1.'
-    exit 0
-}
 if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
     Write-Host "GitHub's tool is missing. Install it from https://cli.github.com, then run: gh auth login" -ForegroundColor Red
     exit 1
 }
 
 $failed = 0
+if (-not $env:GAME) {
+    try { Publish-Launcher }
+    catch {
+        $failed++
+        Write-Host "Launcher: not published, $($_.Exception.Message)" -ForegroundColor Red
+    }
+}
 foreach ($game in $games) {
     try { Publish-Newest $game.Name $game.FullName }
     catch {
         $failed++
         Write-Host "$($game.Name): not published, $($_.Exception.Message)" -ForegroundColor Red
     }
+}
+if ($games.Count -eq 0) {
+    Write-Host "There are no games in $Folder yet."
+    Write-Host 'Make a folder with the name of your game, and in it a folder for each version, such as 0.0.1.'
 }
 if ($failed) { exit 1 }
 Write-Host 'Done. The launcher shows new versions within a few minutes.'

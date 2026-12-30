@@ -17,6 +17,9 @@ from pathlib import Path, PurePosixPath
 
 LIST = Path("catalog.json")
 
+# The release that holds the launcher itself, which isn't a game. tools/publish.ps1 keeps it up to date.
+LAUNCHER_TAG = "launcher"
+
 # "Hill Runner 0.0.1" or "Hill Runner - v0.0.1".
 TITLE = re.compile(r"(?P<name>.*?\w.*?)[\s_:-]+v?(?P<version>[0-9]{1,9}(\.[0-9]{1,9}){1,3})", re.IGNORECASE)
 
@@ -117,7 +120,7 @@ def build_list(releases, old_games, download):
     old = {game["id"]: game for game in old_games}
     problems, versions = [], {}
     for release in releases:
-        if release["draft"]:
+        if release["draft"] or release["tag_name"] == LAUNCHER_TAG:
             continue
         try:
             name, version = identify(release)

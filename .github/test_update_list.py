@@ -84,6 +84,11 @@ class UpdateListTest(unittest.TestCase):
         self.assertEqual("0.0.10", game["version"])
         self.assertEqual("https://example.test/1/cover.PNG", game["cover"])
 
+    def test_the_launcher_is_not_a_game(self):
+        self.releases.add("Popire Games launcher", tag="launcher", zips=0)
+        self.releases.add("Launcher 0.0.1", "a.exe", tag="launcher-0.0.1")
+        self.assertEqual("0.0.1", self.only()["version"])
+
     def test_a_broken_release_falls_back_to_the_version_before(self):
         self.releases.add("Boat 0.1", "a.exe")
         self.releases.add("Boat 0.2", "readme.txt")

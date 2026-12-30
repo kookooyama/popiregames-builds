@@ -35,7 +35,17 @@ try {
     # Built from a code point so the test doesn't depend on how PowerShell guesses this file's encoding.
     $cafe = 'Caf' + [char] 0xE9 + ' Runner 2'
 
-    Assert-Equal 0 (Publish 0).Count 'games before there are any'
+    # The launcher: not built yet, then a first build, nothing new, and a newer build at the same address.
+    $launcher = Join-Path $env:FAKE_GH 'launcher/PopireGames.exe'
+    Assert-Equal 0 (Publish 1).Count 'games before there are any'
+    foreach ($build in 8, 8, 12) {
+        Set-Content (Join-Path $env:FAKE_GH 'build.txt') $build
+        Assert-Equal 0 (Publish 0).Count 'the launcher is not a game'
+        Assert-Equal "launcher from run $(1000 + $build)" (Get-Content $launcher) 'launcher'
+    }
+    $release = Get-Content (Join-Path $env:FAKE_GH '00.json') | ConvertFrom-Json
+    Assert-Equal 1 @($release.assets).Count 'launcher files'
+    Assert-Equal $true $release.latest 'the launcher is the latest release'
 
     # Two Godot games, one of them with a cover, notes and an older version.
     Add-Build 'Space Racer/0.0.1' 'SpaceRacer.exe', 'SpaceRacer.console.exe', 'SpaceRacer.pck', 'data_SpaceRacer/tool.exe'
@@ -45,6 +55,7 @@ try {
     Set-Content (Join-Path $builds "$cafe/0.0.10.txt") 'Ten "levels"'
     Set-Content (Join-Path $builds "$cafe/cover.png") 'picture'
     $games = Publish 0
+    Assert-Equal $false (Get-Content (Join-Path $env:FAKE_GH '01.json') | ConvertFrom-Json).latest 'a game is the latest release'
     Assert-Equal "$cafe 0.0.10|Space Racer 0.0.1" (($games | ForEach-Object { "$($_.name) $($_.version)" }) -join '|') 'games'
     Assert-Equal 'game.exe|SpaceRacer.exe' ($games.exe -join '|') 'programs'
     Assert-Equal 'Ten "levels"' $games[0].notes 'notes'
