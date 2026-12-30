@@ -9,6 +9,7 @@ import json
 import os
 import shutil
 import sys
+import zipfile
 from pathlib import Path
 
 root = Path(os.environ["FAKE_GH"])
@@ -48,6 +49,8 @@ elif args[0] == "release":
     folder = root / tag
     folder.mkdir(exist_ok=True)
     for file in files:
+        if file.endswith(".zip") and any("\\" in name for name in zipfile.ZipFile(file).namelist()):
+            sys.exit("gh: the zip has backslashes in its file names")
         kept = str(shutil.copy(file, folder))
         release["assets"] = [asset for asset in release["assets"] if asset["id"] != kept]
         release["assets"].append({"id": kept, "name": Path(file).name, "size": Path(file).stat().st_size,

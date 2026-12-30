@@ -96,6 +96,8 @@ function Publish-Newest([string] $Name, [string] $Versions) {
     try {
         Write-Host "${Name}: zipping $version"
         $zip = Join-Path $work "$tag.zip"
+        # Windows PowerShell would write folders as "data\file", which only Windows understands, instead of "data/file".
+        [AppContext]::SetSwitch('Switch.System.IO.Compression.ZipFile.UseBackslash', $false)
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         [IO.Compression.ZipFile]::CreateFromDirectory($newest.FullName, $zip)
         $size = (Get-Item -LiteralPath $zip).Length
