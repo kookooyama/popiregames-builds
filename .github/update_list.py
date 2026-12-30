@@ -17,7 +17,7 @@ from pathlib import Path, PurePosixPath
 
 LIST = Path("catalog.json")
 
-# "Hill Runner 0.0.1", "Hill Runner - v0.0.1" or, for a tag, "hill-runner-0.0.1".
+# "Hill Runner 0.0.1" or "Hill Runner - v0.0.1".
 TITLE = re.compile(r"(?P<name>.*?\w.*?)[\s_:-]+v?(?P<version>[0-9]{1,9}(\.[0-9]{1,9}){1,3})", re.IGNORECASE)
 
 # Programs that engines put next to the game.
@@ -34,11 +34,9 @@ def make_id(name):
 
 
 def identify(release):
-    """Returns the game's name and the version, from the title or else the tag."""
+    """Returns the game's name and the version. Only the title counts, because a guess could invent a new game."""
     if match := TITLE.fullmatch((release["name"] or "").strip()):
         return match["name"].strip(), match["version"]
-    if match := TITLE.fullmatch(release["tag_name"]):
-        return re.sub(r"[-_.\s]+", " ", match["name"]).strip().title(), match["version"]
     raise Problem('give it a title with the name and version, such as "Hill Runner 0.0.1"')
 
 

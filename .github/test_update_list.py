@@ -63,17 +63,15 @@ class UpdateListTest(unittest.TestCase):
         self.assertEqual(64, len(game["sha256"]))
 
     def test_understands_different_ways_to_write_the_title(self):
-        for title, tag, expected in [
-            ("Hill Runner v0.2", "x", ("Hill Runner", "0.2")),
-            ("Hill Runner - 0.2.1", "x", ("Hill Runner", "0.2.1")),
-            ("Hill Runner 2 1.0.0", "x", ("Hill Runner 2", "1.0.0")),
-            ("", "hill-runner-0.0.3", ("Hill Runner", "0.0.3")),
-            (None, "hill_runner_v0.0.3", ("Hill Runner", "0.0.3")),
-            ("The big update", "hill-runner-0.0.3", ("Hill Runner", "0.0.3")),
+        for title, expected in [
+            ("Hill Runner v0.2", ("Hill Runner", "0.2")),
+            ("Hill Runner - 0.2.1", ("Hill Runner", "0.2.1")),
+            ("Hill Runner 2 1.0.0", ("Hill Runner 2", "1.0.0")),
+            ("Hill Runner 2.0 0.0.1", ("Hill Runner 2.0", "0.0.1")),
         ]:
-            with self.subTest(title=title, tag=tag):
+            with self.subTest(title=title):
                 self.releases = Releases()
-                self.releases.add(title, "a.exe", tag=tag)
+                self.releases.add(title, "a.exe")
                 game = self.only()
                 self.assertEqual(expected, (game["name"], game["version"]))
 
@@ -96,7 +94,8 @@ class UpdateListTest(unittest.TestCase):
 
     def test_explains_what_is_wrong(self):
         for expected, arguments in [
-            ("give it a title", dict(title="Boat")),
+            ("give it a title", dict(title="Boat", tag="mygame2-0.0.2")),
+            ("give it a title", dict(title=None, tag="boat-0.0.2")),
             ("give it a title", dict(title="Boat 2")),
             ("give it a title", dict(title="v0.0.1")),
             ("attach one .zip", dict(title="Boat 0.1", zips=0)),

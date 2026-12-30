@@ -2,18 +2,49 @@
 
 Test builds for the Popire Games launcher.
 
-## Add a game or a new version
+## Publish from your PC
 
-1. [Draft a new release](https://github.com/kookooyama/popiregames-builds/releases/new).
-2. **Tag:** type a new one with the game and version, such as `hill-runner-0.0.1`, and choose **Create new tag**.
-3. **Title:** the game's name and version, such as `Hill Runner 0.0.1`.
-4. **Description** (optional): what's new. The launcher shows it.
-5. Drag in the zipped game. For a cover, also drag in a `.png` or `.jpg`, ideally 1600x900. Later versions keep it.
-6. **Publish release.**
+Set up once: install [GitHub's command line tool](https://cli.github.com), sign in, and get this repository.
 
-The launcher shows it a few minutes later. It always offers the highest version, and `0.0.10` counts as higher
-than `0.0.9`. Deleting a release takes that version out of the launcher.
+```powershell
+winget install GitHub.cli
+gh auth login
+gh repo clone kookooyama/popiregames-builds
+```
 
+Then put your exported games in the `Builds` folder, one folder per game and one per version:
+
+```
+popiregames-builds
+  publish.cmd
+  Builds
+    Space Racer
+      0.0.1           the exported game
+      0.0.2
+      0.0.2.txt       optional: what's new in that version
+      cover.png       optional, or cover.jpg; ideally 1600x900
+```
+
+Double-click `publish.cmd`. It publishes the newest version of every game that isn't online yet and leaves the
+rest alone. The launcher shows it a few minutes later.
+
+- The folder name is the name in the launcher. Renaming it makes a new game.
+- Give every new build a new version folder, with at least one dot in the number. `0.0.10` is newer than `0.0.9`.
+- `Builds` stays on your PC. Only the zipped games are uploaded.
+
+## Publish on the website
+
+[Draft a new release](https://github.com/kookooyama/popiregames-builds/releases/new), and:
+
+1. **Tag:** type a new one that no other release has, such as `space-racer-0.0.1`, and create it.
+2. **Title:** the game's name and version, such as `Space Racer 0.0.1`. The launcher takes both from here.
+3. **Description** (optional): what's new.
+4. Drag in the zipped game and, if you like, a `.png` or `.jpg` cover.
+5. **Publish release.**
+
+## Good to know
+
+- The launcher offers the highest version. Deleting a release takes that version out of the launcher.
 - A zip can be up to 2 GB.
 - If the zip has several programs in it, give the one that starts the game the same name as the game.
 - If something is wrong with a release, GitHub emails you and the reason is under **Actions**. The launcher keeps

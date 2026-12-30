@@ -1,0 +1,71 @@
+# Publishes pretend games through a stand-in for gh and checks what the launcher's list would say.
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$work = Join-Path ([IO.Path]::GetTempPath()) ('publish-test-' + [Guid]::NewGuid().ToString('N'))
+$builds = Join-Path $work 'My Builds'
+$bin = Join-Path $work 'bin'
+$env:FAKE_GH = Join-Path $work 'releases'
+$fake = Join-Path $PSScriptRoot 'fake_gh.py'
+$python = if ([IO.Path]::DirectorySeparatorChar -eq '\') { 'python' } else { 'python3' }
+
+function Assert-Equal($Expected, $Actual, [string] $What) {
+    if ($Expected -cne $Actual) { throw "${What}: expected '$Expected' but got '$Actual'" }
+}
+function Add-Build([string] $Path, [string[]] $Files) {
+    foreach ($file in $Files) { New-Item -ItemType File -Force (Join-Path $builds "$Path/$file") | Out-Null }
+}
+function Publish([int] $ExpectedExitCode) {
+    & (Join-Path $PSScriptRoot 'publish.ps1') -Folder $builds
+    Assert-Equal $ExpectedExitCode $LASTEXITCODE 'exit code'
+    $list = & $python $fake list | ConvertFrom-Json
+    Assert-Equal 0 @($list.problems).Count 'problems in the list'
+    return ,@($list.games)
+}
+
+New-Item -ItemType Directory $bin, $env:FAKE_GH | Out-Null
+$oldPath = $env:PATH
+try {
+    if ($python -eq 'python') { Set-Content (Join-Path $bin 'gh.cmd') "@python `"$fake`" %*" }
+    else {
+        Set-Content (Join-Path $bin 'gh') "#!/bin/sh`nexec python3 '$fake' `"`$@`""
+        chmod +x (Join-Path $bin 'gh')
+    }
+    $env:PATH = $bin + [IO.Path]::PathSeparator + $env:PATH
+    # Built from a code point so the test doesn't depend on how PowerShell guesses this file's encoding.
+    $cafe = 'Caf' + [char] 0xE9 + ' Runner 2'
+
+    Assert-Equal 0 (Publish 0).Count 'games before there are any'
+
+    # Two Godot games, one of them with a cover, notes and an older version.
+    Add-Build 'Space Racer/0.0.1' 'SpaceRacer.exe', 'SpaceRacer.console.exe', 'SpaceRacer.pck', 'data_SpaceRacer/tool.exe'
+    Add-Build "$cafe/0.0.9" 'old.exe'
+    Add-Build "$cafe/0.0.10" 'game.exe', 'game.pck'
+    Add-Build "$cafe/backup" 'other.exe'
+    Set-Content (Join-Path $builds "$cafe/0.0.10.txt") 'Ten "levels"'
+    Set-Content (Join-Path $builds "$cafe/cover.png") 'picture'
+    $games = Publish 0
+    Assert-Equal "$cafe 0.0.10|Space Racer 0.0.1" (($games | ForEach-Object { "$($_.name) $($_.version)" }) -join '|') 'games'
+    Assert-Equal 'game.exe|SpaceRacer.exe' ($games.exe -join '|') 'programs'
+    Assert-Equal 'Ten "levels"' $games[0].notes 'notes'
+    if ($games[0].cover -notlike '*cover.png') { throw "Unexpected cover $($games[0].cover)" }
+
+    # Again with nothing new, which must not try to publish anything twice.
+    Assert-Equal 2 (Publish 0).Count 'games after publishing twice'
+
+    # Mistakes are caught before uploading and don't hold up the other games.
+    Add-Build 'Broken/0.0.1' 'readme.txt'
+    Add-Build 'Empty' 'readme.txt'
+    Add-Build 'Tools/0.0.1' 'a.exe', 'b.exe'
+    Add-Build 'Space Racer/0.1.0' 'nested/Space Racer.exe', 'nested/editor.exe'
+    $games = Publish 1
+    Assert-Equal 2 $games.Count 'games after the mistakes'
+    Assert-Equal '0.1.0 nested/Space Racer.exe' "$($games[1].version) $($games[1].exe)" 'updated game'
+
+    Write-Host "Publishing works in PowerShell $($PSVersionTable.PSVersion)"
+}
+finally {
+    $env:PATH = $oldPath
+    Remove-Item -LiteralPath $work -Recurse -Force
+}
+exit 0
