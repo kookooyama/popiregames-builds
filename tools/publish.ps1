@@ -11,6 +11,9 @@
         Builds\Space Racer\0.0.2.txt      optional: what's new in that version
         Builds\Space Racer\cover.png      optional, or cover.jpg; ideally 1600x900
 
+    Everyone can see and download the games in Builds. Those in the folder Builds-Private next to it work the same
+    way, but go to a private repository, and only launchers with its key show them.
+
     Copies of template.cmd publish a single game, by setting GAME to its name and VERSIONS to the folder that
     holds its versions.
 
@@ -21,6 +24,7 @@ param(
     # The Builds folder next to publish.cmd, unless you say otherwise.
     [string] $Folder,
     [string] $Repo = 'kookooyama/popiregames-builds',
+    [string] $PrivateRepo = 'kookooyama/popiregames-private',
     [string] $LauncherRepo = 'kookooyama/popiregameslauncher'
 )
 
@@ -72,7 +76,8 @@ function Assert-HasGame([IO.DirectoryInfo] $Build, [string] $Id) {
     if ($exes.Count -ne 1) { throw 'it has more than one .exe, so give the one that starts the game the same name as the game' }
 }
 
-function Publish-Newest([string] $Name, [string] $Versions) {
+function Publish-Newest([string] $Name, [string] $Versions, [string] $Repo) {
+    $audience = if ($Repo -eq $PrivateRepo) { 'privately' } else { 'for everyone' }
     if (-not (Test-Path -LiteralPath $Versions -PathType Container)) {
         throw "there is no folder $Versions. Make it, and put the exported game in a folder in it, such as 0.0.1"
     }
@@ -86,7 +91,7 @@ function Publish-Newest([string] $Name, [string] $Versions) {
     if (-not $id -or $id.Length -gt 64) { throw 'the name needs a letter from a to z or a digit, and at most 64 characters' }
     $tag = "$id-$version"
     if (Invoke-Gh @('api', "repos/$Repo/releases/tags/$tag") -AllowNotFound) {
-        Write-Host "${Name}: $version is already published"
+        Write-Host "${Name}: $version is already published $audience"
         return
     }
     Assert-HasGame $newest $id
@@ -116,9 +121,16 @@ function Publish-Newest([string] $Name, [string] $Versions) {
         $arguments = @('release', 'create', $tag) + $files +
             @('--repo', $Repo, '--title', "$Name $version", '--notes-file', $notes, '--latest=false')
         Invoke-Gh $arguments | Out-Null
-        Write-Host "${Name}: published $version" -ForegroundColor Green
+        Write-Host "${Name}: published $version $audience" -ForegroundColor Green
     }
     finally { Remove-Item -LiteralPath $work -Recurse -Force }
+}
+
+# A wrong setting on GitHub must not make these games public.
+function Assert-Private {
+    $found = Invoke-Gh @('api', "repos/$PrivateRepo") -AllowNotFound
+    if (-not $found) { throw "the private repository $PrivateRepo does not exist yet" }
+    if (-not ($found | ConvertFrom-Json).private) { throw "$PrivateRepo is public, so everyone could download it. Make it private first" }
 }
 
 # Copies the newest PopireGames.exe that the launcher's repository built to one release here. The release is
@@ -162,12 +174,17 @@ function Publish-Launcher {
     finally { Remove-Item -LiteralPath $work -Recurse -Force }
 }
 
+function Get-Games([string] $Path, [string] $Repo) {
+    if (-not (Test-Path -LiteralPath $Path)) { New-Item -ItemType Directory $Path | Out-Null }
+    Get-ChildItem -LiteralPath $Path -Directory |
+        ForEach-Object { [pscustomobject] @{ Name = $_.Name; FullName = $_.FullName; Repo = $Repo } }
+}
+
 if ($env:GAME) {
-    $games = @([pscustomobject] @{ Name = $env:GAME; FullName = $env:VERSIONS })
+    $games = @([pscustomobject] @{ Name = $env:GAME; FullName = $env:VERSIONS; Repo = $Repo })
 } else {
-    if (-not (Test-Path -LiteralPath $Folder)) { New-Item -ItemType Directory $Folder | Out-Null }
-    $Folder = (Resolve-Path -LiteralPath $Folder).ProviderPath
-    $games = @(Get-ChildItem -LiteralPath $Folder -Directory)
+    $Folder = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Folder).TrimEnd('\', '/')
+    $games = @(Get-Games $Folder $Repo) + @(Get-Games "$Folder-Private" $PrivateRepo)
 }
 if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
     Write-Host "GitHub's tool is missing. Install it from https://cli.github.com, then run: gh auth login" -ForegroundColor Red
@@ -183,7 +200,10 @@ if (-not $env:GAME) {
     }
 }
 foreach ($game in $games) {
-    try { Publish-Newest $game.Name $game.FullName }
+    try {
+        if ($game.Repo -eq $PrivateRepo) { Assert-Private }
+        Publish-Newest $game.Name $game.FullName $game.Repo
+    }
     catch {
         $failed++
         Write-Host "$($game.Name): not published, $($_.Exception.Message)" -ForegroundColor Red

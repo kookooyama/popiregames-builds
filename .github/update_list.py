@@ -1,4 +1,6 @@
-"""Writes catalog.json, the Popire Games launcher's list of games, from this repository's releases.
+"""Writes catalog.json, the Popire Games launcher's list of games, from a repository's releases.
+
+This repository runs it for the public games, and the private repository runs it for the others.
 
 A release is one version of one game: it is called "Hill Runner 0.0.1" and has the zipped game attached.
 The highest version of each game goes in the list. A picture attached to a release becomes the game's cover.
@@ -164,34 +166,44 @@ def find_launcher(releases):
     }
 
 
-def request(url, token=None):
-    headers = {"User-Agent": "popiregames-builds"}
-    if token:
-        headers |= {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
-    return urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60)
+def request(url, accept=None):
+    wanted = urllib.request.Request(url, headers={"User-Agent": "popiregames-builds"})
+    if accept:
+        # Private files are redirected to a storage service, which must not get the token.
+        wanted.add_unredirected_header("Authorization", f"Bearer {os.environ['GITHUB_TOKEN']}")
+        wanted.add_header("Accept", accept)
+    return urllib.request.urlopen(wanted, timeout=60)
 
 
-def fetch_releases():
-    api, repository = os.environ["GITHUB_API_URL"], os.environ["GITHUB_REPOSITORY"]
+def fetch_releases(api):
+    with request(api, "application/vnd.github+json") as answer:
+        private = json.load(answer)["private"]
     releases, page = [], 1
     while True:
-        with request(f"{api}/repos/{repository}/releases?per_page=100&page={page}", os.environ["GITHUB_TOKEN"]) as answer:
+        with request(f"{api}/releases?per_page=100&page={page}", "application/vnd.github+json") as answer:
             batch = json.load(answer)
         releases += batch
         if len(batch) < 100:
-            return releases
+            break
         page += 1
+    if private:
+        # The normal links only work in a browser that is signed in. These work with a key.
+        for release in releases:
+            for asset in release["assets"]:
+                asset["browser_download_url"] = asset["url"]
+    return releases
 
 
 def download(url, path):
-    with request(url) as answer, path.open("wb") as file:
+    is_private = url.startswith(os.environ["GITHUB_API_URL"])
+    with request(url, "application/octet-stream" if is_private else None) as answer, path.open("wb") as file:
         while block := answer.read(1 << 20):
             file.write(block)
 
 
 def main():
     old_games = json.loads(LIST.read_text("utf-8"))["games"]
-    releases = fetch_releases()
+    releases = fetch_releases(f"{os.environ['GITHUB_API_URL']}/repos/{os.environ['GITHUB_REPOSITORY']}")
     games, problems = build_list(releases, old_games, download)
     launcher = None
     try:

@@ -1,2 +1,3 @@
 __pycache__/
-/Builds/
+# The games themselves. They go in releases, and this repository is public.
+/Builds*/

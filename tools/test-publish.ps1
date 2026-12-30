@@ -76,6 +76,20 @@ try {
     Assert-Equal 2 $games.Count 'games after the mistakes'
     Assert-Equal '0.1.0 nested/Space Racer.exe' "$($games[1].version) $($games[1].exe)" 'updated game'
 
+    # Private games go to their own repository, and only while that is private.
+    $secret = Join-Path $env:FAKE_GH 'private'
+    Add-Build '../My Builds-Private/Secret Boat/0.0.1' 'boat.exe'
+    Remove-Item -Recurse (Join-Path $builds 'Broken'), (Join-Path $builds 'Empty'), (Join-Path $builds 'Tools')
+    Assert-Equal 2 (Publish 1).Count 'public games without a private repository'
+    New-Item -ItemType File -Force (Join-Path $secret 'public') | Out-Null
+    Publish 1 | Out-Null
+    Assert-Equal 1 @(Get-ChildItem $secret).Count 'files in a private repository that is public'
+    Remove-Item (Join-Path $secret 'public')
+    Assert-Equal 2 (Publish 0).Count 'public games next to a private one'
+    $hidden = & $python $fake list popiregames-private | ConvertFrom-Json
+    Assert-Equal 'Secret Boat 0.0.1' (($hidden.games | ForEach-Object { "$($_.name) $($_.version)" }) -join '|') 'private games'
+    Assert-Equal 0 @(Get-ChildItem $env:FAKE_GH -Filter '*.json' | Select-String 'Secret').Count 'traces of the private game in public'
+
     # One game, wherever its versions are.
     $env:GAME = 'Boat'
     $env:VERSIONS = Join-Path $work 'elsewhere/boat exports/'

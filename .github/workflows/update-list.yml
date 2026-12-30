@@ -1,11 +1,13 @@
 # Runs whenever a release is published, changed or deleted, and brings catalog.json up to date.
 # The launcher reads that file to know which games there are.
+# The private repository uses this same workflow for its own releases and its own catalog.json.
 name: Update the game list
 
 on:
   release:
     types: [published, edited, unpublished, deleted]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: write
@@ -21,9 +23,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
+      - uses: actions/checkout@v4
+        with:
+          repository: kookooyama/popiregames-builds
+          ref: main
+          path: .tools
 
       - name: Check the releases
-        run: python3 .github/update_list.py
+        run: python3 .tools/.github/update_list.py
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
