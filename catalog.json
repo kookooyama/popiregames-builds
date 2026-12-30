@@ -1,10 +1,10 @@
 {
   "schema": 1,
   "launcher": {
-    "build": 13,
+    "build": 16,
     "url": "https://github.com/kookooyama/popiregames-builds/releases/download/launcher/PopireGames.exe",
-    "size": 50145861,
-    "sha256": "58f021e0fca8b3a52a1dcf08ec8bdccb6034780a1d75d1b531fb9df42054d5b6"
+    "size": 50145850,
+    "sha256": "13fd2dbf377446ffdeb61c8132276cf447940fd12c1d7811595fc7ec4311d367"
   },
   "games": []
 }
