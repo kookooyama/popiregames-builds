@@ -2,7 +2,7 @@ name: Test the tools
 
 on:
   push:
-    paths: ['.github/**', 'tools/**', 'publish.cmd']
+    paths: ['.github/**', 'tools/**', '*.cmd']
 
 permissions:
   contents: read
@@ -16,7 +16,4 @@ jobs:
       - run: python .github/test_update_list.py
       # The PowerShell that comes with Windows, which is what publish.cmd uses.
       - run: ./tools/test-publish.ps1
-        shell: powershell
-      - name: publish.cmd runs
-        run: '"" | cmd /c publish.cmd'
         shell: powershell

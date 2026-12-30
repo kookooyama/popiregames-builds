@@ -4,19 +4,21 @@ Test builds for the Popire Games launcher.
 
 ## Publish from your PC
 
-Set up once: install [GitHub's command line tool](https://cli.github.com), sign in, and get this repository.
+Once per PC: clone this repository, install [GitHub's command line tool](https://cli.github.com) and sign in.
 
 ```powershell
 winget install GitHub.cli
 gh auth login
-gh repo clone kookooyama/popiregames-builds
 ```
 
-Then put your exported games in the `Builds` folder, one folder per game and one per version:
+Once per game: copy `template.cmd` and give the copy the game's name, such as `Space Racer.cmd`.
+
+For every new build, export the game into a new version folder and double-click the game's `.cmd`:
 
 ```
 popiregames-builds
-  publish.cmd
+  template.cmd
+  Space Racer.cmd
   Builds
     Space Racer
       0.0.1           the exported game
@@ -25,12 +27,14 @@ popiregames-builds
       cover.png       optional, or cover.jpg; ideally 1600x900
 ```
 
-Double-click `publish.cmd`. It publishes the newest version of every game that isn't online yet and leaves the
-rest alone. The launcher shows it a few minutes later.
+It publishes the newest version, unless that is online already. The launcher shows it a few minutes later.
 
-- The folder name is the name in the launcher. Renaming it makes a new game.
-- Give every new build a new version folder, with at least one dot in the number. `0.0.10` is newer than `0.0.9`.
+- The `.cmd` file's name is the name in the launcher. Renaming it makes a new game.
+- Version numbers need at least one dot. `0.0.10` is newer than `0.0.9`.
 - `Builds` stays on your PC. Only the zipped games are uploaded.
+- To keep a game's versions somewhere else, change `VERSIONS` in its `.cmd`. If you commit that file, everyone can
+  see the path.
+- `publish.cmd` publishes every game in `Builds` at once.
 
 ## Publish on the website
 

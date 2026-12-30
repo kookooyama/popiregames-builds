@@ -62,10 +62,37 @@ try {
     Assert-Equal 2 $games.Count 'games after the mistakes'
     Assert-Equal '0.1.0 nested/Space Racer.exe' "$($games[1].version) $($games[1].exe)" 'updated game'
 
+    # One game, wherever its versions are.
+    $env:GAME = 'Boat'
+    $env:VERSIONS = Join-Path $work 'elsewhere/boat exports/'
+    Publish 1 | Out-Null
+    New-Item -ItemType File -Force (Join-Path $env:VERSIONS '0.0.1/game.exe') | Out-Null
+    Assert-Equal 'Boat 0.0.1' "$((Publish 0)[0].name) $((Publish 0)[0].version)" 'single game'
+    $env:GAME = $env:VERSIONS = $null
+
+    # The files people double-click, in a folder with a space like on a real PC.
+    if ($python -eq 'python') {
+        $root = Join-Path $work 'my copy'
+        New-Item -ItemType Directory (Join-Path $root 'tools') | Out-Null
+        Copy-Item (Join-Path $PSScriptRoot '../publish.cmd') $root
+        Copy-Item (Join-Path $PSScriptRoot 'publish.ps1') (Join-Path $root 'tools')
+        Copy-Item (Join-Path $PSScriptRoot '../template.cmd') (Join-Path $root "$cafe B.cmd")
+        New-Item -ItemType File -Force (Join-Path $root "Builds/$cafe B/0.0.1/game.exe"), (Join-Path $root 'Builds/Other/0.0.1/game.exe') | Out-Null
+        '' | & (Join-Path $root "$cafe B.cmd")
+        Assert-Equal 0 $LASTEXITCODE 'exit code of the copied template'
+        $names = @((& $python $fake list | ConvertFrom-Json).games.name)
+        Assert-Equal $true ($names -ccontains "$cafe B") 'the game was published under the name of the file'
+        Assert-Equal $false ($names -ccontains 'Other') 'other games were published too'
+        '' | & (Join-Path $root 'publish.cmd')
+        Assert-Equal 0 $LASTEXITCODE 'exit code of publish.cmd'
+        Assert-Equal $true (@((& $python $fake list | ConvertFrom-Json).games.name) -ccontains 'Other') 'publish.cmd published the rest'
+    }
+
     Write-Host "Publishing works in PowerShell $($PSVersionTable.PSVersion)"
 }
 finally {
     $env:PATH = $oldPath
+    $env:GAME = $env:VERSIONS = $null
     Remove-Item -LiteralPath $work -Recurse -Force
 }
 exit 0

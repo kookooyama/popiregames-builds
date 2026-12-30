@@ -10,6 +10,9 @@
         Builds\Space Racer\0.0.2.txt      optional: what's new in that version
         Builds\Space Racer\cover.png      optional, or cover.jpg; ideally 1600x900
 
+    Copies of template.cmd publish a single game, by setting GAME to its name and VERSIONS to the folder that
+    holds its versions.
+
     Needs the GitHub command line tool (https://cli.github.com), signed in with: gh auth login
 #>
 [CmdletBinding()]
@@ -67,18 +70,21 @@ function Assert-HasGame([IO.DirectoryInfo] $Build, [string] $Id) {
     if ($exes.Count -ne 1) { throw 'it has more than one .exe, so give the one that starts the game the same name as the game' }
 }
 
-function Publish-Newest([IO.DirectoryInfo] $Game) {
-    $newest = Get-ChildItem -LiteralPath $Game.FullName -Directory |
+function Publish-Newest([string] $Name, [string] $Versions) {
+    if (-not (Test-Path -LiteralPath $Versions -PathType Container)) {
+        throw "there is no folder $Versions. Make it, and put the exported game in a folder in it, such as 0.0.1"
+    }
+    $newest = Get-ChildItem -LiteralPath $Versions -Directory |
         Where-Object { ConvertTo-Version $_.Name } |
         Sort-Object { ConvertTo-Version $_.Name } | Select-Object -Last 1
     if (-not $newest) { throw 'there is no version folder in it, such as 0.0.1' }
     $version = $newest.Name
 
-    $id = ConvertTo-Id $Game.Name
-    if (-not $id -or $id.Length -gt 64) { throw 'the folder name needs a letter from a to z or a digit, and at most 64 characters' }
+    $id = ConvertTo-Id $Name
+    if (-not $id -or $id.Length -gt 64) { throw 'the name needs a letter from a to z or a digit, and at most 64 characters' }
     $tag = "$id-$version"
     if (Invoke-Gh @('api', "repos/$Repo/releases/tags/$tag") -AllowNotFound) {
-        Write-Host "$($Game.Name): $version is already published"
+        Write-Host "${Name}: $version is already published"
         return
     }
     Assert-HasGame $newest $id
@@ -86,7 +92,7 @@ function Publish-Newest([IO.DirectoryInfo] $Game) {
     $work = Join-Path ([IO.Path]::GetTempPath()) ('popire-publish-' + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory $work | Out-Null
     try {
-        Write-Host "$($Game.Name): zipping $version"
+        Write-Host "${Name}: zipping $version"
         $zip = Join-Path $work "$tag.zip"
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         [IO.Compression.ZipFile]::CreateFromDirectory($newest.FullName, $zip)
@@ -94,26 +100,30 @@ function Publish-Newest([IO.DirectoryInfo] $Game) {
         if ($size -ge 2GB) { throw 'the zipped game is 2 GB or more, which GitHub does not accept' }
 
         $notes = Join-Path $work 'notes.txt'
-        $written = Join-Path $Game.FullName "$version.txt"
+        $written = Join-Path $Versions "$version.txt"
         if (Test-Path -LiteralPath $written) { Copy-Item -LiteralPath $written $notes }
         else { New-Item -ItemType File $notes | Out-Null }
 
         $files = @($zip)
-        $files += @(Get-ChildItem -LiteralPath $Game.FullName -File |
+        $files += @(Get-ChildItem -LiteralPath $Versions -File |
             Where-Object { $_.Name -match '^cover\.(png|jpe?g)$' } | Select-Object -First 1 | ForEach-Object { $_.FullName })
 
-        Write-Host ("$($Game.Name): uploading {0:N1} MB" -f ($size / 1MB))
+        Write-Host ("${Name}: uploading {0:N1} MB" -f ($size / 1MB))
         $arguments = @('release', 'create', $tag) + $files +
-            @('--repo', $Repo, '--title', "$($Game.Name) $version", '--notes-file', $notes)
+            @('--repo', $Repo, '--title', "$Name $version", '--notes-file', $notes)
         Invoke-Gh $arguments | Out-Null
-        Write-Host "$($Game.Name): published $version" -ForegroundColor Green
+        Write-Host "${Name}: published $version" -ForegroundColor Green
     }
     finally { Remove-Item -LiteralPath $work -Recurse -Force }
 }
 
-if (-not (Test-Path -LiteralPath $Folder)) { New-Item -ItemType Directory $Folder | Out-Null }
-$Folder = (Resolve-Path -LiteralPath $Folder).ProviderPath
-$games = @(Get-ChildItem -LiteralPath $Folder -Directory)
+if ($env:GAME) {
+    $games = @([pscustomobject] @{ Name = $env:GAME; FullName = $env:VERSIONS })
+} else {
+    if (-not (Test-Path -LiteralPath $Folder)) { New-Item -ItemType Directory $Folder | Out-Null }
+    $Folder = (Resolve-Path -LiteralPath $Folder).ProviderPath
+    $games = @(Get-ChildItem -LiteralPath $Folder -Directory)
+}
 if ($games.Count -eq 0) {
     Write-Host "There are no games in $Folder yet."
     Write-Host 'Make a folder with the name of your game, and in it a folder for each version, such as 0.0.1.'
@@ -126,7 +136,7 @@ if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
 
 $failed = 0
 foreach ($game in $games) {
-    try { Publish-Newest $game }
+    try { Publish-Newest $game.Name $game.FullName }
     catch {
         $failed++
         Write-Host "$($game.Name): not published, $($_.Exception.Message)" -ForegroundColor Red
