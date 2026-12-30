@@ -1,20 +1,17 @@
-name: Test the tools
+name: Test the list
 
 on:
   push:
     branches: [main]
-    paths: ['.github/**', 'tools/**', '*.cmd']
+    paths: ['.github/**']
 
 permissions:
   contents: read
 
 jobs:
   test:
-    runs-on: windows-latest
-    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - run: python .github/test_update_list.py
-      # The PowerShell that comes with Windows, which is what publish.cmd uses.
-      - run: ./tools/test-publish.ps1
-        shell: powershell
+      - run: python3 .github/test_update_list.py

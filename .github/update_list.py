@@ -19,7 +19,7 @@ from pathlib import Path, PurePosixPath
 
 LIST = Path("catalog.json")
 
-# The release that holds the launcher itself, which isn't a game. tools/publish.ps1 keeps it up to date, and writes
+# The release that holds the launcher itself, which isn't a game. publish.cmd keeps it up to date, and writes
 # which build it is in the text.
 LAUNCHER_TAG = "launcher"
 LAUNCHER_FILE = "PopireGames.exe"
